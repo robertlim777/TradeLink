@@ -1,0 +1,61 @@
+workflows:
+  ios-app-store:
+    name: TradeLink iOS App Store Release
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    integrations:
+      # In Codemagic UI: Teams -> Integrations -> Developer Portal -> Connect App Store Connect API Key
+      # Name your integration "codemagic" (or update this name to match)
+      app_store_connect: codemagic
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        # Must match your App ID in Apple Developer Portal & project.yml
+        bundle_identifier: app.tradelink.ios
+      vars:
+        XCODE_PROJECT: "TradeLink.xcodeproj"
+        XCODE_SCHEME: "TradeLink"
+        BUNDLE_ID: "app.tradelink.ios"
+        # Replace with your numeric Apple App Store Connect App ID (found in App Store Connect -> App Information -> Apple ID)
+        APP_STORE_APPLE_ID: 0000000000
+      xcode: latest
+    scripts:
+      - name: Generate TradeLink.xcodeproj via XcodeGen
+        script: |
+          set -e
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          if [ -n "$BUNDLE_ID" ] && [ "$BUNDLE_ID" != "app.tradelink.ios" ]; then
+            sed -i '' "s/app\.tradelink\.ios/$BUNDLE_ID/g" project.yml
+          fi
+          xcodegen generate
+          ls -la TradeLink.xcodeproj
+
+      - name: Apply Codemagic code signing profiles
+        script: |
+          xcode-project use-profiles
+
+      - name: Auto-increment build number from TestFlight
+        script: |
+          set -e
+          LATEST_BUILD_NUMBER=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" || echo 0)
+          NEXT_BUILD=$((LATEST_BUILD_NUMBER + 1))
+          echo "Setting build number to $NEXT_BUILD"
+          agvtool new-version -all "$NEXT_BUILD"
+
+      - name: Build and sign iOS IPA
+        script: |
+          xcode-project build-ipa \
+            --project "$XCODE_PROJECT" \
+            --scheme "$XCODE_SCHEME"
+
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+        submit_to_app_store: false
