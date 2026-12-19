@@ -21,8 +21,6 @@ targets:
     deploymentTarget: "16.0"
     sources:
       - path: TradeLinkApp
-    info:
-      path: TradeLinkApp/Info.plist
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.tradelink.ios
